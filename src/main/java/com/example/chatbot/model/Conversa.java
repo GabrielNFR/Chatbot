@@ -26,6 +26,7 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Optional;
 
 @Entity
 @Table(name = "tb_conversas")
@@ -177,10 +178,14 @@ public class Conversa {
     }
 
     private void encerrar(DesfechoOperacional desfecho) {
+        encerrar(desfecho, LocalDateTime.now());
+    }
+
+    private void encerrar(DesfechoOperacional desfecho, LocalDateTime momento) {
         exigirNaoEncerrada();
         desfechoOperacional = desfecho;
         this.status = StatusConversa.ENCERRADA;
-        this.encerradaEm = LocalDateTime.now();
+        this.encerradaEm = momento;
         this.statusPesquisaSatisfacao = StatusPesquisaSatisfacao.PENDENTE;
         this.pesquisaDisparadaEm = this.encerradaEm;
         if (atendimento != null) {
@@ -204,16 +209,58 @@ public class Conversa {
     }
 
     public boolean encerrarSeInativa() {
-        if (encerrada() || !inatividadeExcedida()) {
+        return encerrarSeInativa(TEMPO_MAXIMO_INATIVIDADE, LocalDateTime.now());
+    }
+
+    public boolean encerrarSeInativa(Duration tempoMaximo) {
+        return encerrarSeInativa(tempoMaximo, LocalDateTime.now());
+    }
+
+    public boolean encerrarSeInativa(Duration tempoMaximo, LocalDateTime referencia) {
+        if (encerrada() || !inatividadeExcedida(tempoMaximo, referencia)) {
             return false;
         }
-        encerrar(DesfechoOperacional.NAO_RESOLVIDO);
+        encerrar(DesfechoOperacional.NAO_RESOLVIDO, referencia);
         return true;
     }
 
+    /**
+     * Encerra a conversa automaticamente caso o limite de inatividade tenha
+     * sido ultrapassado, registrando opcionalmente uma mensagem de {@code SISTEMA}
+     * sem alterar {@code ultimaInteracaoEm} (US 03).
+     */
+    public Optional<Mensagem> encerrarPorInatividadeSeExcedida(
+            Duration tempoMaximo,
+            LocalDateTime referencia,
+            String mensagemEncerramento) {
+        if (encerrada() || !inatividadeExcedida(tempoMaximo, referencia)) {
+            return Optional.empty();
+        }
+        Mensagem aviso = null;
+        if (mensagemEncerramento != null && !mensagemEncerramento.isBlank()) {
+            aviso = new Mensagem(this, RemetenteMensagem.SISTEMA, mensagemEncerramento);
+            this.mensagens.add(aviso);
+        }
+        encerrar(DesfechoOperacional.NAO_RESOLVIDO, referencia);
+        return Optional.ofNullable(aviso);
+    }
+
     public boolean inatividadeExcedida() {
-        return Duration.between(ultimaInteracaoEm, LocalDateTime.now())
-                .compareTo(TEMPO_MAXIMO_INATIVIDADE) > 0;
+        return inatividadeExcedida(TEMPO_MAXIMO_INATIVIDADE, LocalDateTime.now());
+    }
+
+    public boolean inatividadeExcedida(Duration tempoMaximo) {
+        return inatividadeExcedida(tempoMaximo, LocalDateTime.now());
+    }
+
+    public boolean inatividadeExcedida(Duration tempoMaximo, LocalDateTime referencia) {
+        if (tempoMaximo == null || tempoMaximo.isZero() || tempoMaximo.isNegative()) {
+            throw new IllegalArgumentException("O tempo maximo de inatividade deve ser positivo.");
+        }
+        if (referencia == null) {
+            throw new IllegalArgumentException("O instante de referencia e obrigatorio.");
+        }
+        return Duration.between(ultimaInteracaoEm, referencia).compareTo(tempoMaximo) > 0;
     }
 
     public boolean estaAtiva() {

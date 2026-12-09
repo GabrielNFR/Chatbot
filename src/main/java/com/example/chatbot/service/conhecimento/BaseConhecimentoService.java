@@ -1,6 +1,7 @@
 package com.example.chatbot.service.conhecimento;
 
 import com.example.chatbot.repository.DocumentoOficialRepository;
+import com.example.chatbot.service.memoria.ContextoConversa;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -37,5 +38,19 @@ public class BaseConhecimentoService {
         return IndiceBaseConhecimento
                 .construir(documentos.findByAtivoTrueOrderByIdAsc())
                 .buscar(pergunta, coberturaMinima, maximoTrechos);
+    }
+
+    /**
+     * Trechos que fundamentam a resposta considerando o contexto imediato da
+     * sessão recuperado pela {@code ChatMemory} (US 03).
+     */
+    @Transactional(readOnly = true)
+    public List<TrechoRelevante> buscar(String pergunta, ContextoConversa contexto) {
+        if (contexto == null || !contexto.possuiContexto()) {
+            return buscar(pergunta);
+        }
+        return IndiceBaseConhecimento
+                .construir(documentos.findByAtivoTrueOrderByIdAsc())
+                .buscarComContexto(pergunta, contexto, coberturaMinima, maximoTrechos);
     }
 }

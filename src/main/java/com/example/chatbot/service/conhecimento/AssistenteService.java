@@ -1,30 +1,34 @@
 package com.example.chatbot.service.conhecimento;
 
-import lombok.RequiredArgsConstructor;
+import com.example.chatbot.service.memoria.ContextoConversa;
+import com.example.chatbot.service.memoria.MemoriaConversaService;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
 
 /**
- * Gera a resposta do assistente a uma pergunta em texto livre (US 02).
+ * Gera a resposta do assistente a uma pergunta em texto livre (US 02) com
+ * continuidade conversacional apoiada na {@code ChatMemory} do Spring AI (US 03).
  *
- * <p>Regras da US 02 garantidas aqui:
+ * <p>Regras garantidas aqui:
  * <ul>
- *   <li>a resposta vem <strong>somente</strong> dos documentos oficiais ativos;</li>
- *   <li>sem correspondência na base, o assistente declara isso e não especula;</li>
- *   <li>a resposta é concisa e cita a fonte.</li>
+ *   <li>a resposta vem <strong>somente</strong> dos documentos oficiais ativos (US 02);</li>
+ *   <li>sem correspondência na base, o assistente declara isso e não especula (US 02);</li>
+ *   <li>a resposta é concisa e cita a fonte (US 02);</li>
+ *   <li>pronomes e menções curtas resgatam o contexto imediato da sessão sem
+ *       misturar conversas diferentes (US 03).</li>
  * </ul>
  *
  * <p>Hoje a redação é <em>extrativa</em>: devolve o trecho oficial mais
  * relevante. Na integração com o LLM (Spring AI), apenas
- * {@link #redigirResposta} muda: os mesmos trechos recuperados passam a ser o
- * contexto do prompt, e as respostas de orientação/fora da base continuam
- * determinísticas, sem chamar o modelo.
+ * {@link #redigirResposta} muda: os mesmos trechos recuperados e o histórico da
+ * {@code ChatMemory} passam a compor o contexto do prompt, e as respostas de
+ * orientação/fora da base continuam determinísticas, sem chamar o modelo.
  */
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class AssistenteService {
 
     static final String RESPOSTA_SEM_PERGUNTA =
@@ -42,21 +46,81 @@ public class AssistenteService {
     private static final int TAMANHO_MAXIMO_RESPOSTA = 900;
 
     private final BaseConhecimentoService baseConhecimento;
+    private final MemoriaConversaService memoriaConversa;
+
+    @Autowired
+    public AssistenteService(
+            BaseConhecimentoService baseConhecimento,
+            MemoriaConversaService memoriaConversa) {
+        this.baseConhecimento = baseConhecimento;
+        this.memoriaConversa = memoriaConversa;
+    }
+
+    AssistenteService(BaseConhecimentoService baseConhecimento) {
+        this(baseConhecimento, null);
+    }
 
     /** Nunca lança exceção: falhas viram uma mensagem amigável de contingência. */
     public String responder(String pergunta) {
-        if (!IndiceBaseConhecimento.possuiTermosDeBusca(pergunta)) {
+        return responder(null, pergunta);
+    }
+
+    /**
+     * Responde a uma pergunta dentro de uma sessão de conversa, consultando e
+     * atualizando a memória de sessão ({@code ChatMemory}) persistida em JPA.
+     */
+    public String responder(Long conversaId, String pergunta) {
+        ContextoConversa contexto = carregarContexto(conversaId);
+        boolean temTermos = IndiceBaseConhecimento.possuiTermosDeBusca(pergunta);
+        boolean continuacaoContextual = !temTermos
+                && IndiceBaseConhecimento.possuiReferenciaContextual(pergunta)
+                && contexto.possuiContexto();
+
+        if (!temTermos && !continuacaoContextual) {
             return RESPOSTA_SEM_PERGUNTA;
         }
         try {
-            List<TrechoRelevante> trechos = baseConhecimento.buscar(pergunta);
+            List<TrechoRelevante> trechos = contexto.possuiContexto()
+                    ? baseConhecimento.buscar(pergunta, contexto)
+                    : baseConhecimento.buscar(pergunta);
             if (trechos.isEmpty()) {
+                registrarNaMemoria(conversaId, pergunta, RESPOSTA_FORA_DA_BASE, null);
                 return RESPOSTA_FORA_DA_BASE;
             }
-            return redigirResposta(trechos);
+            TrechoRelevante principal = trechos.getFirst();
+            String resposta = redigirResposta(trechos);
+            registrarNaMemoria(conversaId, pergunta, resposta, principal);
+            return resposta;
         } catch (RuntimeException e) {
             log.warn("Falha ao consultar a base de diretrizes oficiais.", e);
             return RESPOSTA_INDISPONIVEL;
+        }
+    }
+
+    private ContextoConversa carregarContexto(Long conversaId) {
+        if (conversaId == null || memoriaConversa == null) {
+            return ContextoConversa.vazio();
+        }
+        try {
+            return memoriaConversa.obterContexto(conversaId);
+        } catch (RuntimeException e) {
+            log.warn("Falha ao carregar memoria de sessao da conversa {}.", conversaId, e);
+            return ContextoConversa.vazio();
+        }
+    }
+
+    private void registrarNaMemoria(
+            Long conversaId,
+            String pergunta,
+            String resposta,
+            TrechoRelevante trechoPrincipal) {
+        if (conversaId == null || memoriaConversa == null || pergunta == null || pergunta.isBlank()) {
+            return;
+        }
+        try {
+            memoriaConversa.registrarInteracao(conversaId, pergunta, resposta, trechoPrincipal);
+        } catch (RuntimeException e) {
+            log.warn("Falha ao persistir memoria de sessao da conversa {}.", conversaId, e);
         }
     }
 

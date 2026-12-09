@@ -7,6 +7,7 @@ import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.repository.query.Param;
 
+import java.time.LocalDateTime;
 import java.util.Optional;
 import java.util.List;
 import org.springframework.data.domain.Page;
@@ -36,4 +37,15 @@ public interface ConversaRepository extends JpaRepository<Conversa, Long> {
         Long clienteId,
         Pageable pageable
     );
+
+    @Query("""
+            select c.id
+            from Conversa c
+            where c.status = :status
+              and c.ultimaInteracaoEm < :limite
+            order by c.ultimaInteracaoEm asc, c.id asc
+            """)
+    List<Long> buscarIdsInativas(
+            @Param("status") StatusConversa status,
+            @Param("limite") LocalDateTime limite);
 }

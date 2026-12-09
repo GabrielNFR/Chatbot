@@ -3,6 +3,7 @@ package com.example.chatbot.service;
 
 import com.example.chatbot.dto.ConversaResumo;
 import com.example.chatbot.dto.CicloConversaResponse;
+import com.example.chatbot.dto.MemoriaSessaoResponse;
 import com.example.chatbot.dto.MensagemResumo;
 import com.example.chatbot.dto.PaginaResponse;
 import com.example.chatbot.dto.PesquisaSatisfacaoRequest;
@@ -21,6 +22,10 @@ import com.example.chatbot.repository.ClienteRepository;
 import com.example.chatbot.repository.ConversaRepository;
 import com.example.chatbot.repository.MensagemRepository;
 import com.example.chatbot.service.conhecimento.AssistenteService;
+import com.example.chatbot.service.memoria.ContextoConversa;
+import com.example.chatbot.service.memoria.ConversaEncerradaPorInatividadeException;
+import com.example.chatbot.service.memoria.MemoriaConversaService;
+import com.example.chatbot.service.memoria.SessaoInatividadeService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
@@ -32,6 +37,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -49,6 +55,8 @@ public class ConversaService {
     private final AtendenteRepository atendentes;
     private final MensagemRepository mensagens;
     private final AssistenteService assistente;
+    private final MemoriaConversaService memoriaConversa;
+    private final SessaoInatividadeService sessaoInatividade;
 
     @Value("${app.atendimento.horario:de segunda a sexta, das 8h às 18h}")
     private String horarioAtendimento;
@@ -100,7 +108,7 @@ public class ConversaService {
                 pagina.getTotalPages());
     }
 
-    @Transactional
+    @Transactional(noRollbackFor = ConversaEncerradaPorInatividadeException.class)
     public MensagemResumo registrarMensagem(Long conversaId, String conteudo) {
         if (conteudo == null || conteudo.isBlank()) {
             throw new ResponseStatusException(
@@ -108,6 +116,12 @@ public class ConversaService {
         }
 
         Conversa conversa = buscar(conversaId);
+
+        // US 03: impede reativacao de sessao ja expirada por inatividade,
+        // efetivando o encerramento automatico e limpando a ChatMemory.
+        if (sessaoInatividade.encerrarSeInativa(conversa, LocalDateTime.now())) {
+            throw new ConversaEncerradaPorInatividadeException();
+        }
 
         MensagemResumo mensagemCliente;
         try {
@@ -117,12 +131,12 @@ public class ConversaService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, e.getMessage(), e);
         }
 
-        // US 02: com a conversa ainda com o bot, a assistente responde com base
-        // nas diretrizes oficiais. Na fila ou em atendimento humano ela fica em
-        // silencio (US 07). A resposta entra no historico; o contrato do POST
-        // continua devolvendo a mensagem da cliente.
+        // US 02 + US 03: com a conversa ainda com o bot, a assistente responde com
+        // base nas diretrizes oficiais e na memoria de sessao (ChatMemory). Na fila
+        // ou em atendimento humano ela fica em silencio (US 07). A resposta entra no
+        // historico; o contrato do POST continua devolvendo a mensagem da cliente.
         if (conversa.estaAtiva()) {
-            String resposta = assistente.responder(conteudo);
+            String resposta = assistente.responder(conversa.getId(), conteudo);
             mensagens.save(conversa.registrarMensagem(RemetenteMensagem.CHATBOT, resposta));
         }
 
@@ -251,7 +265,18 @@ public class ConversaService {
         } catch (IllegalStateException e) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, e.getMessage(), e);
         }
+        memoriaConversa.limpar(conversaId);
         return CicloConversaResponse.de(conversa);
+    }
+
+    @Transactional(readOnly = true)
+    public MemoriaSessaoResponse consultarMemoria(Long conversaId) {
+        Conversa conversa = conversas.findById(conversaId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "Conversa nao encontrada: " + conversaId));
+        ContextoConversa contexto = memoriaConversa.obterContexto(conversaId);
+        return MemoriaSessaoResponse.de(
+                conversa, contexto, sessaoInatividade.getTempoMaximoInatividade());
     }
 
     @Transactional(readOnly = true)

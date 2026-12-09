@@ -2,6 +2,7 @@ package com.example.chatbot.controller;
 
 import com.example.chatbot.dto.ConversaResumo;
 import com.example.chatbot.dto.CicloConversaResponse;
+import com.example.chatbot.dto.MemoriaSessaoResponse;
 import com.example.chatbot.dto.MensagemAtendenteRequest;
 import com.example.chatbot.dto.MensagemResumo;
 import com.example.chatbot.dto.NovaConversaRequest;
@@ -104,6 +105,11 @@ public class ConversaController {
     @GetMapping("/{id}/ciclo")
     public CicloConversaResponse consultarCiclo(@PathVariable Long id) {
         return service.consultarCiclo(id);
+    }
+
+    @GetMapping("/{id}/memoria")
+    public MemoriaSessaoResponse consultarMemoria(@PathVariable Long id) {
+        return service.consultarMemoria(id);
     }
 
     @PostMapping("/{id}/pesquisa-satisfacao")

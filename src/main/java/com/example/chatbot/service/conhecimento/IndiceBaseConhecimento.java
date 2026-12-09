@@ -1,6 +1,7 @@
 package com.example.chatbot.service.conhecimento;
 
 import com.example.chatbot.model.DocumentoOficial;
+import com.example.chatbot.service.memoria.ContextoConversa;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -8,6 +9,7 @@ import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 /**
@@ -27,6 +29,11 @@ public final class IndiceBaseConhecimento {
     private static final double K1 = 1.2;
     private static final double B = 0.75;
     private static final int PESO_TITULO_SECAO = 2;
+    private static final double BONUS_DOCUMENTO_FORTE = 2.5;
+    private static final double BONUS_SECAO_FORTE = 1.3;
+    private static final double BONUS_DOCUMENTO_SUAVE = 1.25;
+    private static final double BONUS_SECAO_SUAVE = 1.12;
+    private static final int LIMITE_TERMOS_MENCAO_CURTA = 3;
 
     private record Trecho(
             Long documentoId,
@@ -68,9 +75,37 @@ public final class IndiceBaseConhecimento {
         return !TextoPortugues.termos(pergunta).isEmpty();
     }
 
+    /** {@code true} quando a mensagem usa pronomes ou conectivos de continuação da sessão (US 03). */
+    public static boolean possuiReferenciaContextual(String pergunta) {
+        return TextoPortugues.possuiReferenciaContextual(pergunta);
+    }
+
     public List<TrechoRelevante> buscar(String pergunta, double coberturaMinima, int limite) {
+        return buscarComContexto(pergunta, ContextoConversa.vazio(), coberturaMinima, limite);
+    }
+
+    /**
+     * Busca trechos oficiais levando em conta o contexto imediato da sessão
+     * (US 03): desambigua pronomes e menções curtas em favor do assunto ativo
+     * sem violar a cobertura mínima da pergunta atual (US 02).
+     */
+    public List<TrechoRelevante> buscarComContexto(
+            String pergunta,
+            ContextoConversa contexto,
+            double coberturaMinima,
+            int limite) {
+        if (trechos.isEmpty()) {
+            return List.of();
+        }
+
+        ContextoConversa contextoEfetivo = contexto == null ? ContextoConversa.vazio() : contexto;
         Set<String> consulta = new LinkedHashSet<>(TextoPortugues.termos(pergunta));
-        if (consulta.isEmpty() || trechos.isEmpty()) {
+        boolean referenciaContextual = TextoPortugues.possuiReferenciaContextual(pergunta);
+
+        if (consulta.isEmpty()) {
+            if (referenciaContextual && contextoEfetivo.possuiContexto()) {
+                return resgatarTrechoDoContexto(contextoEfetivo, coberturaMinima, limite);
+            }
             return List.of();
         }
 
@@ -94,8 +129,12 @@ public final class IndiceBaseConhecimento {
 
             double cobertura = (double) termosEncontrados / consulta.size();
             if (pontuacao > 0 && cobertura >= coberturaMinima) {
+                double fator = fatorContextual(trecho, contextoEfetivo, referenciaContextual, consulta.size());
+                double pontuacaoFinal = fator > 1.0
+                        ? pontuacao * (0.5 + 0.5 * cobertura) * fator
+                        : pontuacao;
                 encontrados.add(new TrechoRelevante(
-                        trecho.documentoId(), trecho.documento(), trecho.secao(), trecho.conteudo(), pontuacao));
+                        trecho.documentoId(), trecho.documento(), trecho.secao(), trecho.conteudo(), pontuacaoFinal));
             }
         }
 
@@ -103,6 +142,57 @@ public final class IndiceBaseConhecimento {
                 .sorted(Comparator.comparingDouble(TrechoRelevante::pontuacao).reversed())
                 .limit(Math.max(limite, 1))
                 .toList();
+    }
+
+    private List<TrechoRelevante> resgatarTrechoDoContexto(
+            ContextoConversa contexto,
+            double coberturaMinima,
+            int limite) {
+        if (contexto.possuiAssuntoAtivo()) {
+            for (Trecho trecho : trechos) {
+                if (mesmoTexto(trecho.documento(), contexto.ultimoDocumento())
+                        && Objects.equals(normalizarOpcional(trecho.secao()), normalizarOpcional(contexto.ultimaSecao()))) {
+                    return List.of(new TrechoRelevante(
+                            trecho.documentoId(), trecho.documento(), trecho.secao(), trecho.conteudo(), 1.0));
+                }
+            }
+        }
+        if (contexto.ultimaPergunta() != null && !contexto.ultimaPergunta().isBlank()) {
+            return buscar(contexto.ultimaPergunta(), coberturaMinima, limite);
+        }
+        return List.of();
+    }
+
+    private static double fatorContextual(
+            Trecho trecho,
+            ContextoConversa contexto,
+            boolean referenciaContextual,
+            int quantidadeTermos) {
+        if (!contexto.possuiAssuntoAtivo()) {
+            return 1.0;
+        }
+        if (!mesmoTexto(trecho.documento(), contexto.ultimoDocumento())) {
+            return 1.0;
+        }
+        boolean mesmaSecao = Objects.equals(
+                normalizarOpcional(trecho.secao()),
+                normalizarOpcional(contexto.ultimaSecao()));
+
+        if (referenciaContextual || quantidadeTermos == 1) {
+            return mesmaSecao ? BONUS_DOCUMENTO_FORTE * BONUS_SECAO_FORTE : BONUS_DOCUMENTO_FORTE;
+        }
+        if (quantidadeTermos <= LIMITE_TERMOS_MENCAO_CURTA) {
+            return mesmaSecao ? BONUS_DOCUMENTO_SUAVE * BONUS_SECAO_SUAVE : BONUS_DOCUMENTO_SUAVE;
+        }
+        return 1.0;
+    }
+
+    private static boolean mesmoTexto(String a, String b) {
+        return Objects.equals(normalizarOpcional(a), normalizarOpcional(b));
+    }
+
+    private static String normalizarOpcional(String valor) {
+        return valor == null ? null : TextoPortugues.normalizar(valor).strip();
     }
 
     private static Trecho indexar(DocumentoOficial documento, Secao secao) {

@@ -207,6 +207,31 @@ A recuperação de trechos é a etapa "R" do RAG. Na integração com o LLM (Spr
 
 ---
 
+## Continuidade de conversação e memória de sessão (US 03)
+
+Cada conversa ativa mantém sua janela de memória isolada no `ChatMemory` do **Spring AI** (`MessageWindowChatMemory`), persistida no banco via **Spring Data JPA** (`tb_memoria_chat`). Isso permite que a cliente use pronomes ou menções curtas (ex.: *"E qual o prazo disso?"*, *"Como cancelar ele?"*, *"Como faço isso?"*) e a assistente resgate o contexto imediato da sessão sem misturar conversas diferentes e sem especular fora da base oficial.
+
+Conversas `ATIVA` sem interação além do limite configurado são encerradas automaticamente com aviso de sistema, desfecho `NAO_RESOLVIDO`, disparo da pesquisa de satisfação e limpeza da `ChatMemory` — tanto por rotina agendada (`@Scheduled`) quanto imediatamente caso uma nova mensagem chegue após a expiração. Conversas na fila ou em atendimento humano não são interrompidas (US 07).
+
+| Peça | Papel |
+|---|---|
+| `model/MensagemMemoria` | Registro persistido da janela do `ChatMemory` (`tb_memoria_chat`), indexado por `conversation_id` |
+| `service/memoria/JpaChatMemoryRepository` | Implementação de `ChatMemoryRepository` do Spring AI usando `MensagemMemoriaRepository` (Spring Data JPA) |
+| `config/ChatMemoryConfig` | Registra `MessageWindowChatMemory` com janela configurável e habilita o agendamento de inatividade |
+| `service/memoria/MemoriaConversaService` | Salva interações, extrai o contexto imediato (`ContextoConversa`) e limpa a memória ao encerrar a sessão |
+| `service/memoria/SessaoInatividadeService` | Encerra automaticamente conversas `ATIVA` inativas (rotina agendada + verificação imediata no recebimento) |
+
+Endpoint de inspeção de sessão: `GET /api/conversas/{id}/memoria`.
+
+| Propriedade | Padrão | Variável de ambiente |
+|---|---|---|
+| `app.sessao.memoria.max-mensagens` | `20` | `SESSAO_MEMORIA_MAX_MENSAGENS` |
+| `app.sessao.inatividade-minutos` | `30` | `SESSAO_INATIVIDADE_MINUTOS` |
+| `app.sessao.verificacao-intervalo-ms` | `60000` | `SESSAO_VERIFICACAO_INTERVALO_MS` |
+| `app.sessao.encerramento-automatico.ativo` | `true` | `SESSAO_ENCERRAMENTO_AUTOMATICO_ATIVO` |
+
+---
+
 ## CORS
 
 O frontend roda em origem separada, então o CORS está configurado para `/api/**`.
