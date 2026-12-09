@@ -11,12 +11,16 @@ import java.util.Locale;
 import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import com.example.chatbot.service.memoria.MemoriaConversaService;
+import org.springframework.ai.chat.messages.Message;
+import org.springframework.ai.chat.messages.MessageType;
 
 @Service
 @RequiredArgsConstructor
 public class ConsultaSolicitacaoService {
 
     private final SolicitacaoService solicitacoes;
+    private final MemoriaConversaService memoriaConversa;
 
     private static final DateTimeFormatter FORMATO_DATA =
             DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
@@ -27,8 +31,12 @@ public class ConsultaSolicitacaoService {
                     + "([a-zA-Z0-9-]{1,40})\\b",
                     Pattern.CASE_INSENSITIVE);
 
+    private static final Pattern PADRAO_PROTOCOLO_MEMORIA =
+        Pattern.compile(
+                "\\AProtocolo: ([a-zA-Z0-9-]{1,40})\\R");
+
     public Optional<String> responder(
-            Long clienteId, String pergunta) {
+        Long conversaId, Long clienteId, String pergunta) {
 
         if (pergunta == null || pergunta.isBlank()) {
             return Optional.empty();
@@ -50,13 +58,21 @@ public class ConsultaSolicitacaoService {
                 || texto.contains("consultar")
                 || texto.contains("acompanhar")
                 || texto.contains("pendente")
+                || texto.contains("em aberto")
                 || texto.contains("minhas")
                 || texto.contains("meus")
                 || texto.contains("meu")
                 || texto.contains("tenho");
 
         if (!mencionaSolicitacao || !desejaConsultar) {
-            return Optional.empty();
+
+                if (ehContinuacaoContextual(texto)) {
+                        return recuperarProtocoloDaMemoria(conversaId)
+                                .map(protocolo ->
+                                        consultarProtocolo(clienteId, protocolo));
+                }
+
+                return Optional.empty();
         }
 
         Matcher matcher = PADRAO_PROTOCOLO.matcher(pergunta);
@@ -86,9 +102,15 @@ public class ConsultaSolicitacaoService {
                     false));
         }
 
+        if (texto.contains("meu")
+        || texto.contains("minha")) {
+
         return Optional.of(
-                "Informe o número do protocolo que deseja consultar "
-                + "ou pergunte pelas suas solicitações pendentes.");
+            "Informe o número do protocolo que deseja consultar "
+            + "ou pergunte pelas suas solicitações pendentes.");
+}
+
+return Optional.empty();
     }
 
     private String consultarProtocolo(
@@ -152,6 +174,43 @@ public class ConsultaSolicitacaoService {
                 + solicitacao.getAtualizadoEm().format(FORMATO_DATA)
                 + "\nPrazo previsto: " + prazo;
     }
+
+    private boolean ehContinuacaoContextual(String texto) {
+
+    return texto.matches(
+            "(?:e\\s+)?qual\\s+"
+            + "(?:(?:e|o|a)\\s+)*"
+            + "(?:prazo|status|situacao|andamento)"
+            + "(?:\\s+(?:dele|dela|disso))?"
+            + "\\s*\\??");
+}
+
+    private Optional<String> recuperarProtocoloDaMemoria(
+        Long conversaId) {
+
+    List<Message> historico =
+            memoriaConversa.obterHistorico(conversaId);
+
+    if (historico.isEmpty()) {
+        return Optional.empty();
+    }
+
+    Message ultimaMensagem = historico.getLast();
+
+    if (ultimaMensagem.getMessageType()
+            != MessageType.ASSISTANT) {
+        return Optional.empty();
+    }
+
+    Matcher matcher = PADRAO_PROTOCOLO_MEMORIA
+            .matcher(ultimaMensagem.getText());
+
+    if (matcher.find()) {
+        return Optional.of(matcher.group(1));
+    }
+
+    return Optional.empty();
+        }
 
     private String normalizar(String texto) {
         return Normalizer.normalize(

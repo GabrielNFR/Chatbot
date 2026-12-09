@@ -140,7 +140,10 @@ public class ConversaService {
         // continua devolvendo a mensagem da cliente.
         if (conversa.estaAtiva()) {
     String resposta = consultaSolicitacao
-            .responder(conversa.getCliente().getId(), conteudo)
+        .responder(
+                conversa.getId(),
+                conversa.getCliente().getId(),
+                conteudo)
             .map(respostaConsulta -> {
                 memoriaConversa.registrarInteracao(
                         conversa.getId(),
