@@ -2,6 +2,8 @@ package com.example.chatbot.model;
 
 import com.example.chatbot.model.enums.StatusAtendimento;
 import com.example.chatbot.model.enums.StatusConversa;
+import com.example.chatbot.model.enums.DesfechoOperacional;
+import com.example.chatbot.model.enums.StatusPesquisaSatisfacao;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -54,6 +56,24 @@ class AtendimentoTest {
         assertEquals(StatusAtendimento.ENCERRADO, atendimento.getStatus());
         assertEquals(StatusConversa.ENCERRADA, conversa.getStatus());
         assertNotNull(atendimento.getEncerradoEm());
+        assertEquals(DesfechoOperacional.NAO_RESOLVIDO, conversa.getDesfechoOperacional());
+        assertEquals(StatusPesquisaSatisfacao.PENDENTE, conversa.getStatusPesquisaSatisfacao());
+        assertNotNull(conversa.getPesquisaDisparadaEm());
+    }
+
+    @Test
+    void encerramentoDoAssistenteDisparaPesquisaERespostaFicaPersistida() {
+        Conversa conversa = new Cliente("Ana Silva", "123.456.789-00", "ana@example.com", null)
+                .iniciarConversa("web");
+
+        conversa.encerrar();
+        conversa.registrarSatisfacao(5, "Atendimento excelente");
+
+        assertEquals(DesfechoOperacional.RESOLVIDO_ASSISTENTE, conversa.getDesfechoOperacional());
+        assertEquals(StatusPesquisaSatisfacao.RESPONDIDA, conversa.getStatusPesquisaSatisfacao());
+        assertEquals(5, conversa.getNotaSatisfacao());
+        assertEquals("Atendimento excelente", conversa.getComentarioSatisfacao());
+        assertThrows(IllegalStateException.class, () -> conversa.registrarSatisfacao(4, null));
     }
 
     @Test

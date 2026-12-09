@@ -1,11 +1,13 @@
 package com.example.chatbot.controller;
 
 import com.example.chatbot.dto.ConversaResumo;
+import com.example.chatbot.dto.CicloConversaResponse;
 import com.example.chatbot.dto.MensagemAtendenteRequest;
 import com.example.chatbot.dto.MensagemResumo;
 import com.example.chatbot.dto.NovaConversaRequest;
 import com.example.chatbot.dto.NovaMensagemRequest;
 import com.example.chatbot.dto.PaginaResponse;
+import com.example.chatbot.dto.PesquisaSatisfacaoRequest;
 import com.example.chatbot.service.ConversaService;
 import com.example.chatbot.dto.TransferenciaRequest;
 import com.example.chatbot.dto.AssumirAtendimentoRequest;
@@ -92,5 +94,22 @@ public class ConversaController {
             @Valid @RequestBody MensagemAtendenteRequest request) {
         return service.registrarMensagemAtendente(
             id, request.atendenteId(), request.conteudo());
+    }
+
+    @PostMapping("/{id}/encerrar")
+    public CicloConversaResponse encerrar(@PathVariable Long id) {
+        return service.encerrar(id);
+    }
+
+    @GetMapping("/{id}/ciclo")
+    public CicloConversaResponse consultarCiclo(@PathVariable Long id) {
+        return service.consultarCiclo(id);
+    }
+
+    @PostMapping("/{id}/pesquisa-satisfacao")
+    public CicloConversaResponse registrarSatisfacao(
+            @PathVariable Long id,
+            @Valid @RequestBody PesquisaSatisfacaoRequest request) {
+        return service.registrarSatisfacao(id, request);
     }
 }

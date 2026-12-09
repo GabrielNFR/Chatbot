@@ -2,6 +2,9 @@ package com.example.chatbot.model;
 
 import com.example.chatbot.model.enums.RemetenteMensagem;
 import com.example.chatbot.model.enums.StatusConversa;
+import com.example.chatbot.model.enums.DesfechoOperacional;
+import com.example.chatbot.model.enums.StatusAtendimento;
+import com.example.chatbot.model.enums.StatusPesquisaSatisfacao;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -56,6 +59,21 @@ public class Conversa {
     private LocalDateTime ultimaInteracaoEm;
 
     private LocalDateTime encerradaEm;
+
+    @Enumerated(EnumType.STRING)
+    @Column(length = 30)
+    private DesfechoOperacional desfechoOperacional;
+
+    @Enumerated(EnumType.STRING)
+    @Column(length = 20)
+    private StatusPesquisaSatisfacao statusPesquisaSatisfacao;
+
+    private LocalDateTime pesquisaDisparadaEm;
+
+    private Integer notaSatisfacao;
+
+    @Column(length = 1000)
+    private String comentarioSatisfacao;
 
     @Column(length = 500)
     private String motivoTransferencia;
@@ -149,18 +167,47 @@ public class Conversa {
 
     public void encerrar() {
         exigirNaoEncerrada();
+        if (atendimento != null && atendimento.getStatus() == StatusAtendimento.RESOLVIDO) {
+            encerrar(DesfechoOperacional.RESOLVIDO_ATENDENTE);
+        } else if (estaAtiva()) {
+            encerrar(DesfechoOperacional.RESOLVIDO_ASSISTENTE);
+        } else {
+            encerrar(DesfechoOperacional.NAO_RESOLVIDO);
+        }
+    }
+
+    private void encerrar(DesfechoOperacional desfecho) {
+        exigirNaoEncerrada();
+        desfechoOperacional = desfecho;
         this.status = StatusConversa.ENCERRADA;
         this.encerradaEm = LocalDateTime.now();
+        this.statusPesquisaSatisfacao = StatusPesquisaSatisfacao.PENDENTE;
+        this.pesquisaDisparadaEm = this.encerradaEm;
         if (atendimento != null) {
             atendimento.encerrarPorConversa();
         }
+    }
+
+    public void registrarSatisfacao(int nota, String comentario) {
+        if (!encerrada() || statusPesquisaSatisfacao != StatusPesquisaSatisfacao.PENDENTE) {
+            throw new IllegalStateException("A pesquisa nao esta disponivel para esta conversa.");
+        }
+        if (nota < 1 || nota > 5) {
+            throw new IllegalArgumentException("A nota deve estar entre 1 e 5.");
+        }
+        if (comentario != null && comentario.length() > 1000) {
+            throw new IllegalArgumentException("O comentario deve ter no maximo 1000 caracteres.");
+        }
+        this.notaSatisfacao = nota;
+        this.comentarioSatisfacao = comentario == null || comentario.isBlank() ? null : comentario.strip();
+        this.statusPesquisaSatisfacao = StatusPesquisaSatisfacao.RESPONDIDA;
     }
 
     public boolean encerrarSeInativa() {
         if (encerrada() || !inatividadeExcedida()) {
             return false;
         }
-        encerrar();
+        encerrar(DesfechoOperacional.NAO_RESOLVIDO);
         return true;
     }
 
@@ -225,5 +272,25 @@ public class Conversa {
 
     public LocalDateTime getEncerradaEm() {
         return encerradaEm;
+    }
+
+    public DesfechoOperacional getDesfechoOperacional() {
+        return desfechoOperacional;
+    }
+
+    public StatusPesquisaSatisfacao getStatusPesquisaSatisfacao() {
+        return statusPesquisaSatisfacao;
+    }
+
+    public LocalDateTime getPesquisaDisparadaEm() {
+        return pesquisaDisparadaEm;
+    }
+
+    public Integer getNotaSatisfacao() {
+        return notaSatisfacao;
+    }
+
+    public String getComentarioSatisfacao() {
+        return comentarioSatisfacao;
     }
 }

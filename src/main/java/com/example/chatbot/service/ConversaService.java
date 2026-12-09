@@ -2,8 +2,10 @@
 package com.example.chatbot.service;
 
 import com.example.chatbot.dto.ConversaResumo;
+import com.example.chatbot.dto.CicloConversaResponse;
 import com.example.chatbot.dto.MensagemResumo;
 import com.example.chatbot.dto.PaginaResponse;
+import com.example.chatbot.dto.PesquisaSatisfacaoRequest;
 import com.example.chatbot.model.Atendente;
 import com.example.chatbot.model.Atendimento;
 import com.example.chatbot.model.Chatbot;
@@ -239,6 +241,39 @@ public class ConversaService {
         }
 
         return ConversaResumo.de(conversa);
+    }
+
+    @Transactional
+    public CicloConversaResponse encerrar(Long conversaId) {
+        Conversa conversa = buscar(conversaId);
+        try {
+            conversa.encerrar();
+        } catch (IllegalStateException e) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, e.getMessage(), e);
+        }
+        return CicloConversaResponse.de(conversa);
+    }
+
+    @Transactional(readOnly = true)
+    public CicloConversaResponse consultarCiclo(Long conversaId) {
+        return CicloConversaResponse.de(conversas.findById(conversaId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "Conversa nao encontrada: " + conversaId)));
+    }
+
+    @Transactional
+    public CicloConversaResponse registrarSatisfacao(
+            Long conversaId,
+            PesquisaSatisfacaoRequest request) {
+        Conversa conversa = buscar(conversaId);
+        try {
+            conversa.registrarSatisfacao(request.nota(), request.comentario());
+        } catch (IllegalStateException e) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, e.getMessage(), e);
+        } catch (IllegalArgumentException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage(), e);
+        }
+        return CicloConversaResponse.de(conversa);
     }
 
     private Conversa buscar(Long conversaId) {
