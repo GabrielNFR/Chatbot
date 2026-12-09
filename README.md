@@ -167,6 +167,7 @@ classDiagram
     Chatbot "1" --> "N" Conversa : inicia
     Conversa "1" --> "0..1" Atendimento : recebe
     Atendente "1" --> "N" Atendimento : realiza
+    Cliente "1" --> "0..*" Solicitacao : possui
 ```
 
 | Entidade | Papel |
@@ -177,6 +178,7 @@ classDiagram
 | `Mensagem` | Imutável; criada apenas por `Conversa.registrarMensagem(...)` |
 | `Atendente` | Pessoa que assume conversas aguardando atendimento humano |
 | `Atendimento` | Vincula uma conversa a um atendente e controla resolução e encerramento |
+| `Solicitacao` | Solicitação vinculada a um cliente, identificada por protocolo único, com status atual, datas e prazo previsto |
 
 Os construtores de `Conversa`, `Mensagem` e `Atendimento` são de pacote e as coleções são expostas como listas imutáveis. Os métodos de domínio mantêm os relacionamentos e impedem a abertura de atendimento para conversas que não aguardam um atendente.
 
@@ -229,6 +231,98 @@ Endpoint de inspeção de sessão: `GET /api/conversas/{id}/memoria`.
 | `app.sessao.inatividade-minutos` | `30` | `SESSAO_INATIVIDADE_MINUTOS` |
 | `app.sessao.verificacao-intervalo-ms` | `60000` | `SESSAO_VERIFICACAO_INTERVALO_MS` |
 | `app.sessao.encerramento-automatico.ativo` | `true` | `SESSAO_ENCERRAMENTO_AUTOMATICO_ATIVO` |
+
+---
+
+## Consulta autônoma de informações e status (US 05)
+
+Em conversas `ATIVA`, a assistente permite consultar solicitações por número de protocolo, listar solicitações vinculadas ao cliente e identificar pendências. As respostas apresentam descrição, status atual, data de abertura, última atualização e prazo previsto.
+
+Quando não existem solicitações pendentes, a assistente informa essa situação e orienta a cliente sobre a possibilidade de abertura de um novo protocolo.
+
+As consultas são filtradas pelo identificador do cliente associado à conversa, impedindo que a consulta retorne solicitações pertencentes a outros clientes.
+
+| Peça | Papel |
+|---|---|
+| `model/Solicitacao` | Entidade persistida em `tb_solicitacoes`, vinculada ao cliente, com protocolo único, status e datas relevantes |
+| `model/enums/StatusSolicitacao` | Define os estados possíveis de uma solicitação |
+| `repository/SolicitacaoRepository` | Consulta protocolos e solicitações com filtro por cliente |
+| `service/SolicitacaoService` | Centraliza as operações de consulta e listagem de solicitações |
+| `service/ConsultaSolicitacaoService` | Identifica intenções, recupera protocolos da memória e formata as respostas |
+| `service/ConversaService` | Integra as consultas ao fluxo de mensagens e à memória de sessão |
+| `config/DevDataSeeder` | Disponibiliza solicitações fictícias para demonstração no perfil `dev` |
+
+### Estados da solicitação
+
+| Status | Descrição | Pendente |
+|---|---|---|
+| `ABERTA` | Solicitação registrada | Sim |
+| `EM_ANALISE` | Solicitação em análise | Sim |
+| `EM_ANDAMENTO` | Solicitação em processamento | Sim |
+| `RESOLVIDA` | Solicitação concluída | Não |
+| `CANCELADA` | Solicitação cancelada | Não |
+
+Solicitações finalizadas não podem ter seu status alterado pelo método de domínio `atualizarStatus()`.
+
+### Exemplos de interação
+
+- "Qual o status do protocolo 1001?"
+- "Quais são minhas solicitações?"
+- "Tenho solicitações pendentes?"
+- "Existem solicitações em aberto?"
+- "Qual o status do meu protocolo?"
+- "E qual é o prazo dele?"
+
+A continuidade contextual utiliza a memória de sessão da US 03. Quando a última resposta contém um protocolo individual e a nova pergunta representa uma continuação contextual reconhecida, o identificador é recuperado da memória e os dados são consultados novamente no banco, evitando respostas desatualizadas.
+
+O contrato da API permanece inalterado: `POST /api/conversas/{id}/mensagens` devolve a mensagem da cliente, enquanto a resposta `CHATBOT` é registrada no histórico (`GET .../mensagens`).
+
+Perguntas que não são reconhecidas como consultas de solicitações seguem para o assistente da base oficial (US 02). A resposta automatizada permanece suspensa durante a fila e o atendimento humano (US 07).
+
+### Dados de demonstração
+
+O `DevDataSeeder`, no perfil `dev`, disponibiliza os seguintes dados fictícios:
+
+| Cliente | Protocolo | Descrição | Status inicial |
+|---|---|---|---|
+| Mariana Souza | `1001` | Solicitação de acesso ao sistema | `EM_ANDAMENTO` |
+| Mariana Souza | `1002` | Atualização cadastral | `RESOLVIDA` |
+| Rafael Lima | `1003` | Recuperação de acesso | `EM_ANALISE` |
+| Camila Ferreira | `1004` | Correção de cadastro | `RESOLVIDA` |
+| Bruno Alves | — | Sem solicitações cadastradas | — |
+
+As consultas automatizadas devem ser realizadas em conversas ativas associadas aos respectivos clientes.
+
+### Testes automatizados
+
+| Classe | Cobertura | Quantidade |
+|---|---|---|
+| `SolicitacaoTest` | Validações da entidade e transições de status | 9 |
+| `SolicitacaoRepositoryTest` | Persistência, unicidade e filtragem por cliente | 7 |
+| `ConsultaSolicitacaoTest` | Integração com a API, isolamento de dados, continuidade contextual e identificação de intenções | 18 |
+
+A US 05 adiciona 34 testes automatizados, executados com H2 em memória.
+
+Para executar a suíte completa:
+
+```powershell
+.\mvnw.cmd test
+```
+
+Para executar somente os testes da US 05:
+
+```powershell
+.\mvnw.cmd "-Dtest=SolicitacaoTest,SolicitacaoRepositoryTest,ConsultaSolicitacaoTest" test
+```
+
+### Escopo e limitações
+
+- A implementação utiliza dados fictícios persistidos no banco local, sem integração com sistemas externos via REST.
+- A identificação do cliente é simulada pelo vínculo com a conversa. A filtragem por cliente não substitui autenticação e autorização reais.
+- São armazenados o status atual e as datas relevantes, sem histórico completo das transições de estado.
+- A identificação de intenções utiliza palavras-chave e expressões regulares.
+- A recuperação contextual do protocolo depende do formato da última resposta armazenada na memória.
+- A validação automatizada foi realizada com H2. A execução integrada com PostgreSQL e frontend ainda precisa ser validada.
 
 ---
 
