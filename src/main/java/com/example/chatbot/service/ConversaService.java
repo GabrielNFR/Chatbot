@@ -57,6 +57,7 @@ public class ConversaService {
     private final AssistenteService assistente;
     private final MemoriaConversaService memoriaConversa;
     private final SessaoInatividadeService sessaoInatividade;
+    private final ConsultaSolicitacaoService consultaSolicitacao;
 
     @Value("${app.atendimento.horario:de segunda a sexta, das 8h às 18h}")
     private String horarioAtendimento;
@@ -130,18 +131,35 @@ public class ConversaService {
         } catch (IllegalStateException e) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, e.getMessage(), e);
         }
-
-        // US 02 + US 03: com a conversa ainda com o bot, a assistente responde com
-        // base nas diretrizes oficiais e na memoria de sessao (ChatMemory). Na fila
-        // ou em atendimento humano ela fica em silencio (US 07). A resposta entra no
-        // historico; o contrato do POST continua devolvendo a mensagem da cliente.
+    
+        // US 02 + US 03 + US 05: com a conversa ativa, o chatbot
+        // consulta solicitacoes ou responde com base nas diretrizes
+        // oficiais e na memoria de sessao.
+        // Na fila ou em atendimento humano permanece em silencio (US 07).
+        // A resposta entra no historico; o contrato do POST
+        // continua devolvendo a mensagem da cliente.
         if (conversa.estaAtiva()) {
-            String resposta = assistente.responder(conversa.getId(), conteudo);
-            mensagens.save(conversa.registrarMensagem(RemetenteMensagem.CHATBOT, resposta));
-        }
+    String resposta = consultaSolicitacao
+            .responder(conversa.getCliente().getId(), conteudo)
+            .map(respostaConsulta -> {
+                memoriaConversa.registrarInteracao(
+                        conversa.getId(),
+                        conteudo,
+                        respostaConsulta,
+                        null);
 
-        return mensagemCliente;
-    }
+                return respostaConsulta;
+            })
+            .orElseGet(() -> assistente.responder(
+                    conversa.getId(), conteudo));
+
+    mensagens.save(conversa.registrarMensagem(
+            RemetenteMensagem.CHATBOT, resposta));
+}
+
+return mensagemCliente;
+}
+
 
     @Transactional
     public MensagemResumo registrarMensagemAtendente(
@@ -307,3 +325,4 @@ public class ConversaService {
                         HttpStatus.NOT_FOUND, "Conversa nao encontrada: " + conversaId));
     }
 }
+

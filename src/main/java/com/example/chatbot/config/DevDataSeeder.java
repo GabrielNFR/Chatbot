@@ -12,6 +12,10 @@ import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
+import com.example.chatbot.model.Solicitacao;
+import com.example.chatbot.model.enums.StatusSolicitacao;
+import com.example.chatbot.repository.SolicitacaoRepository;
+import java.time.LocalDateTime;
 
 import java.util.List;
 
@@ -26,26 +30,32 @@ public class DevDataSeeder implements ApplicationRunner {
 
     private final ClienteRepository clientes;
     private final ChatbotRepository chatbots;
+    private final SolicitacaoRepository solicitacoes;
 
     @Override
-    public void run(ApplicationArguments args) {
-        if (chatbots.count() == 0) {
-            chatbots.save(new Chatbot("Assistente", null));
-        }
-        if (clientes.count() > 0) {
-            log.info("Seeder ignorado: o banco ja possui clientes cadastrados.");
-            return;
-        }
+        public void run(ApplicationArguments args) {
+                if (chatbots.count() == 0) {
+                        chatbots.save(new Chatbot("Assistente", null));
+                }
 
-        List<Cliente> semeados = List.of(
-                marianaComConversaAtiva(),
-                rafaelAguardandoAtendimentoHumano(),
-                camilaComConversaEncerrada(),
-                brunoComConversaSemMensagens());
+                if (clientes.count() == 0) {
+                        List<Cliente> semeados = List.of(
+                                marianaComConversaAtiva(),
+                                rafaelAguardandoAtendimentoHumano(),
+                                camilaComConversaEncerrada(),
+                                brunoComConversaSemMensagens());
 
-        clientes.saveAll(semeados);
-        log.info("Seeder criou {} clientes com conversas de exemplo.", semeados.size());
-    }
+                        clientes.saveAll(semeados);
+
+                        log.info(
+                                "Seeder criou {} clientes com conversas de exemplo.",
+                                semeados.size());
+                } else {
+                        log.info("O banco ja possui clientes cadastrados.");
+                }
+
+                semearSolicitacoes();
+        }
 
     /** Conversa ativa com histórico completo: o caso mais comum da fila. */
     private Cliente marianaComConversaAtiva() {
@@ -103,4 +113,75 @@ public class DevDataSeeder implements ApplicationRunner {
 
         return bruno;
     }
+
+    private void semearSolicitacoes() {
+
+    for (Cliente cliente : clientes.findAll()) {
+
+        switch (cliente.getEmail()) {
+
+            case "mariana.souza@exemplo.com" -> {
+                criarSolicitacao(
+                        cliente,
+                        "1001",
+                        "Solicitação de acesso ao sistema",
+                        StatusSolicitacao.EM_ANDAMENTO,
+                        LocalDateTime.now().plusDays(3));
+
+                criarSolicitacao(
+                        cliente,
+                        "1002",
+                        "Atualização cadastral",
+                        StatusSolicitacao.RESOLVIDA,
+                        LocalDateTime.now());
+            }
+
+            case "rafael.lima@exemplo.com" ->
+                criarSolicitacao(
+                        cliente,
+                        "1003",
+                        "Recuperação de acesso",
+                        StatusSolicitacao.EM_ANALISE,
+                        LocalDateTime.now().plusDays(5));
+
+            case "camila.ferreira@exemplo.com" ->
+                criarSolicitacao(
+                        cliente,
+                        "1004",
+                        "Correção de cadastro",
+                        StatusSolicitacao.RESOLVIDA,
+                        LocalDateTime.now());
+
+            default -> {
+                // Nenhuma solicitacao de exemplo.
+            }
+        }
+    }
+}
+
+        private void criarSolicitacao(
+                Cliente cliente,
+                String protocolo,
+                String descricao,
+                StatusSolicitacao status,
+                LocalDateTime prazoPrevisto) {
+
+        if (solicitacoes.findByProtocoloAndClienteId(
+                protocolo, cliente.getId()).isPresent()) {
+                return;
+        }
+
+        Solicitacao solicitacao = new Solicitacao(
+                protocolo,
+                cliente,
+                descricao,
+                prazoPrevisto);
+
+        solicitacao.atualizarStatus(status);
+
+        solicitacoes.save(solicitacao);
+
+        log.info("Seeder criou solicitacao de exemplo: {}", protocolo);
+        }
+
 }
