@@ -182,6 +182,31 @@ Os construtores de `Conversa`, `Mensagem` e `Atendimento` são de pacote e as co
 
 ---
 
+## Base de diretrizes oficiais (US 02)
+
+Quando a cliente envia uma mensagem em uma conversa `ATIVA`, a assistente responde **somente com base nos documentos oficiais ativos** e cita a fonte. Sem correspondência na base, ela declara que não encontrou a informação e sugere reformular ou pedir atendimento humano — nunca especula. Em conversas na fila ou em atendimento humano, ela não responde (US 07).
+
+| Peça | Papel |
+|---|---|
+| `model/DocumentoOficial` | Documento homologado (`tb_documentos_oficiais`), com flag `ativo` — revogar tira o documento das respostas na hora |
+| `config/BaseConhecimentoLoader` | Na inicialização, se a tabela estiver vazia, carrega `src/main/resources/base-conhecimento/*.md` |
+| `service/conhecimento/IndiceBaseConhecimento` | Divide cada documento em trechos (uma seção `##` por trecho) e busca por BM25 em português (sem acento, stopwords, radical) |
+| `service/conhecimento/AssistenteService` | Monta a resposta: trecho oficial mais relevante + `Fonte: Documento › Seção` |
+
+O contrato não mudou: `POST /api/conversas/{id}/mensagens` devolve a mensagem da cliente; a resposta `CHATBOT` entra no histórico (`GET .../mensagens`).
+
+> Os arquivos em `base-conhecimento/` são **conteúdo de exemplo** — substitua pelas diretrizes reais. Formato: primeira linha `# Título do documento`, depois seções `## Assunto` curtas e autocontidas (cada seção vira uma resposta).
+
+| Propriedade | Padrão | Variável de ambiente |
+|---|---|---|
+| `app.base-conhecimento.carregar-padrao` | `true` | `BASE_CONHECIMENTO_CARREGAR_PADRAO` |
+| `app.base-conhecimento.cobertura-minima` | `0.5` | `BASE_CONHECIMENTO_COBERTURA_MINIMA` |
+| `app.base-conhecimento.max-trechos` | `3` | `BASE_CONHECIMENTO_MAX_TRECHOS` |
+
+A recuperação de trechos é a etapa "R" do RAG. Na integração com o LLM (Spring AI), apenas a redação da resposta em `AssistenteService` muda: os trechos recuperados viram o contexto do prompt.
+
+---
+
 ## CORS
 
 O frontend roda em origem separada, então o CORS está configurado para `/api/**`.
