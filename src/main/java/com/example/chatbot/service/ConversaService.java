@@ -18,6 +18,7 @@ import com.example.chatbot.repository.ChatbotRepository;
 import com.example.chatbot.repository.ClienteRepository;
 import com.example.chatbot.repository.ConversaRepository;
 import com.example.chatbot.repository.MensagemRepository;
+import com.example.chatbot.service.conhecimento.AssistenteService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
@@ -45,6 +46,7 @@ public class ConversaService {
     private final ChatbotRepository chatbots;
     private final AtendenteRepository atendentes;
     private final MensagemRepository mensagens;
+    private final AssistenteService assistente;
 
     @Value("${app.atendimento.horario:de segunda a sexta, das 8h às 18h}")
     private String horarioAtendimento;
@@ -105,12 +107,24 @@ public class ConversaService {
 
         Conversa conversa = buscar(conversaId);
 
+        MensagemResumo mensagemCliente;
         try {
             Mensagem mensagem = conversa.registrarMensagem(RemetenteMensagem.CLIENTE, conteudo);
-            return MensagemResumo.de(mensagens.save(mensagem));
+            mensagemCliente = MensagemResumo.de(mensagens.save(mensagem));
         } catch (IllegalStateException e) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, e.getMessage(), e);
         }
+
+        // US 02: com a conversa ainda com o bot, a assistente responde com base
+        // nas diretrizes oficiais. Na fila ou em atendimento humano ela fica em
+        // silencio (US 07). A resposta entra no historico; o contrato do POST
+        // continua devolvendo a mensagem da cliente.
+        if (conversa.estaAtiva()) {
+            String resposta = assistente.responder(conteudo);
+            mensagens.save(conversa.registrarMensagem(RemetenteMensagem.CHATBOT, resposta));
+        }
+
+        return mensagemCliente;
     }
 
     @Transactional
