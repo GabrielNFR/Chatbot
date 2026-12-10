@@ -457,6 +457,29 @@ Se a chamada falhar (chave inválida, 401, timeout), a resposta cai automaticame
 
 ---
 
+## Contextualização e síntese para o atendente (US 08)
+
+Quando o operador assume a conversa, ele não deveria precisar de outra tela para entender quem é a pessoa e o que aconteceu. `GET /api/conversas/{id}/contexto` devolve, numa chamada:
+
+| Bloco | Conteúdo |
+|---|---|
+| `conversa` | Resumo da conversa da fila (canal, status, datas) |
+| `motivoTransferencia` | O que foi informado ao entrar na fila |
+| `sintese` | Total de mensagens, primeira mensagem, último instante de interação e trecho da última mensagem da cliente |
+| `cliente` | Ficha consolidada: nome, CPF mascarado, e-mail, telefone, desde quando é cliente, totais de conversas e solicitações, últimas 5 conversas e últimas 5 solicitações |
+
+A transcrição completa continua em `GET /api/conversas/{id}/mensagens`, que o painel já pagina — o contexto não duplica o histórico, só o resume.
+
+`conversasAnteriores` é `totalConversas - 1`: a conversa atual não conta como histórico. O CPF nunca sai completo, vem de `Cliente#getCpfMascarado()`.
+
+| Peça | Papel |
+|---|---|
+| `service/AtendimentoService` | Monta a ficha e a síntese a partir dos repositórios |
+| `dto/FichaClienteResponse` | Ficha consolidada do cliente |
+| `dto/ContextoAtendimentoResponse` | Conversa + motivo + síntese + ficha |
+
+---
+
 ## CORS
 
 O frontend roda em origem separada, então o CORS está configurado para `/api/**`.

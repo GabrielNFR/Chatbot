@@ -2,6 +2,7 @@ package com.example.chatbot.controller;
 
 import com.example.chatbot.dto.ConversaResumo;
 import com.example.chatbot.dto.CicloConversaResponse;
+import com.example.chatbot.dto.ContextoAtendimentoResponse;
 import com.example.chatbot.dto.MemoriaSessaoResponse;
 import com.example.chatbot.dto.MensagemAtendenteRequest;
 import com.example.chatbot.dto.MensagemResumo;
@@ -12,6 +13,7 @@ import com.example.chatbot.dto.PaginaResponse;
 import com.example.chatbot.dto.PesquisaSatisfacaoRequest;
 import com.example.chatbot.dto.SolicitacaoRegistradaResponse;
 import com.example.chatbot.service.ConversaService;
+import com.example.chatbot.service.AtendimentoService;
 import com.example.chatbot.dto.TransferenciaRequest;
 import com.example.chatbot.dto.AssumirAtendimentoRequest;
 import jakarta.validation.Valid;
@@ -36,6 +38,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class ConversaController {
 
     private final ConversaService service;
+    private final AtendimentoService atendimento;
 
     @GetMapping
     public PaginaResponse<ConversaResumo> listar(
@@ -115,6 +118,12 @@ public class ConversaController {
     @GetMapping("/{id}/ciclo")
     public CicloConversaResponse consultarCiclo(@PathVariable Long id) {
         return service.consultarCiclo(id);
+    }
+
+    /** Ficha consolidada e sintese para o atendente (US 08). */
+    @GetMapping("/{id}/contexto")
+    public ContextoAtendimentoResponse contexto(@PathVariable Long id) {
+        return atendimento.contexto(id);
     }
 
     @GetMapping("/{id}/memoria")

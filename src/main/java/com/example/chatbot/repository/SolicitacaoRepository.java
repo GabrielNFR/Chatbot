@@ -25,4 +25,12 @@ public interface SolicitacaoRepository
     boolean existsByProtocolo(String protocolo);
 
     long countByProtocoloStartingWith(String prefixo);
+
+    long countByClienteId(Long clienteId);
+
+    long countByClienteIdAndStatusIn(
+            Long clienteId,
+            Collection<StatusSolicitacao> status);
+
+    List<Solicitacao> findTop5ByClienteIdOrderByAtualizadoEmDesc(Long clienteId);
 }
