@@ -38,6 +38,10 @@ public interface ConversaRepository extends JpaRepository<Conversa, Long> {
         Pageable pageable
     );
 
+    long countByClienteId(Long clienteId);
+
+    List<Conversa> findTop5ByClienteIdOrderByIniciadaEmDesc(Long clienteId);
+
     @Query("""
             select c.id
             from Conversa c
