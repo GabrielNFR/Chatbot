@@ -1,5 +1,7 @@
 package com.example.chatbot.service.conhecimento;
 
+import com.example.chatbot.model.PersonaAssistente;
+import com.example.chatbot.service.PersonaAssistenteService;
 import com.example.chatbot.service.memoria.ContextoConversa;
 import com.example.chatbot.service.memoria.MemoriaConversaService;
 import lombok.extern.slf4j.Slf4j;
@@ -47,17 +49,23 @@ public class AssistenteService {
 
     private final BaseConhecimentoService baseConhecimento;
     private final MemoriaConversaService memoriaConversa;
+    private final PersonaAssistenteService persona;
+    private final RedatorResposta redator;
 
     @Autowired
     public AssistenteService(
             BaseConhecimentoService baseConhecimento,
-            MemoriaConversaService memoriaConversa) {
+            MemoriaConversaService memoriaConversa,
+            PersonaAssistenteService persona,
+            RedatorResposta redator) {
         this.baseConhecimento = baseConhecimento;
         this.memoriaConversa = memoriaConversa;
+        this.persona = persona;
+        this.redator = redator;
     }
 
     AssistenteService(BaseConhecimentoService baseConhecimento) {
-        this(baseConhecimento, null);
+        this(baseConhecimento, null, null, null);
     }
 
     /** Nunca lança exceção: falhas viram uma mensagem amigável de contingência. */
@@ -88,7 +96,7 @@ public class AssistenteService {
                 return RESPOSTA_FORA_DA_BASE;
             }
             TrechoRelevante principal = trechos.getFirst();
-            String resposta = redigirResposta(trechos);
+            String resposta = redigir(pergunta, trechos, contexto);
             registrarNaMemoria(conversaId, pergunta, resposta, principal);
             return resposta;
         } catch (RuntimeException e) {
@@ -122,6 +130,33 @@ public class AssistenteService {
         } catch (RuntimeException e) {
             log.warn("Falha ao persistir memoria de sessao da conversa {}.", conversaId, e);
         }
+    }
+
+    /**
+     * US 09: prefere a redacao do modelo de linguagem, com a persona vigente e
+     * os trechos oficiais como contexto. Sem modelo configurado, com resposta
+     * vazia ou falha na chamada, mantem a redacao extrativa da US 02.
+     */
+    private String redigir(
+            String pergunta,
+            List<TrechoRelevante> trechos,
+            ContextoConversa contexto) {
+
+        if (redator != null && redator.disponivel()) {
+            String systemPrompt = persona != null
+                    ? persona.obter().comoSystemPrompt()
+                    : PersonaAssistente.padrao().comoSystemPrompt();
+
+            var gerada = redator.redigir(systemPrompt, pergunta, trechos, contexto);
+
+            if (gerada.isPresent()) {
+                return gerada.get();
+            }
+
+            log.warn("Modelo nao respondeu; usando a redacao extrativa.");
+        }
+
+        return redigirResposta(trechos);
     }
 
     private String redigirResposta(List<TrechoRelevante> trechos) {

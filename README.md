@@ -205,7 +205,7 @@ O contrato não mudou: `POST /api/conversas/{id}/mensagens` devolve a mensagem d
 | `app.base-conhecimento.cobertura-minima` | `0.5` | `BASE_CONHECIMENTO_COBERTURA_MINIMA` |
 | `app.base-conhecimento.max-trechos` | `3` | `BASE_CONHECIMENTO_MAX_TRECHOS` |
 
-A recuperação de trechos é a etapa "R" do RAG. Na integração com o LLM (Spring AI), apenas a redação da resposta em `AssistenteService` muda: os trechos recuperados viram o contexto do prompt.
+A recuperação de trechos é a etapa "R" do RAG; a geração com modelo de linguagem entrou na US 09 (`RedatorResposta`), mantendo a redação extrativa como fallback.
 
 ---
 
@@ -362,6 +362,60 @@ Resposta `201`:
 | `app.solicitacao.prazo-dias` | `5` | `SOLICITACAO_PRAZO_DIAS` |
 
 > A abertura ainda não tem formulário guiado (*slot filling*) no front: a tela envia o relato que a cliente já escreveu no chat.
+
+---
+
+## Curadoria de conteúdo e parametrização (US 09)
+
+Três capacidades que a curadoria usa sem alterar código Java:
+
+1. **Persona** — nome, papel, tom e instruções do assistente, que viram a mensagem de sistema do modelo.
+2. **Documentos oficiais** — criação, edição, revogação e reativação. Não há cache: o índice é reconstruído a cada consulta, então revogar um documento o retira das respostas na hora.
+3. **Modelo de linguagem** — `ChatClient`/`ChatModel` do Spring AI apontando para a **Meta Model API** (compatível com a API da OpenAI). Os trechos recuperados entram como contexto do prompt: é a etapa "G" do RAG.
+
+### O interruptor é a presença do `ChatModel`
+
+`spring.ai.model.chat` (padrão `none`) controla a autoconfiguração do Spring AI. Sem modelo, `RedatorResposta.disponivel()` é falso e o assistente segue na **redação extrativa** da US 02 — nenhuma credencial é exigida. Para ligar o LLM:
+
+```bash
+SPRING_AI_MODEL_CHAT=openai
+MODEL_API_KEY=<chave criada em dev.meta.ai>
+```
+
+Se a chamada falhar (chave inválida, 401, timeout), a resposta cai automaticamente na redação extrativa em vez de quebrar a conversa.
+
+| Propriedade | Padrão | Variável de ambiente |
+|---|---|---|
+| `spring.ai.model.chat` | `none` | `SPRING_AI_MODEL_CHAT` |
+| `spring.ai.openai.base-url` | `https://api.meta.ai/v1` | `META_MODEL_API_URL` |
+| `spring.ai.openai.api-key` | vazio | `MODEL_API_KEY` |
+| `spring.ai.openai.chat.options.model` | `muse-spark-1.3` | `META_MODEL_ID` |
+| `spring.ai.openai.chat.options.temperature` | `0.2` | `META_MODEL_TEMPERATURE` |
+| `spring.ai.openai.timeout` | `60s` | `META_MODEL_TIMEOUT` |
+
+> A Meta expõe o modelo por um endpoint compatível com a OpenAI, então o starter disso é o `spring-ai-starter-model-openai` — não existe starter específico da Meta.
+
+### Endpoints
+
+| Rota | Efeito |
+|---|---|
+| `GET /api/persona` | Persona vigente (a padrão não é persistida) |
+| `PUT /api/persona` | Grava nome, papel, tom e instruções |
+| `GET /api/documentos` | Lista resumida (sem conteúdo) |
+| `GET /api/documentos/{id}` | Documento completo |
+| `POST /api/documentos` | Cria documento ativo |
+| `PUT /api/documentos/{id}` | Atualiza título e conteúdo |
+| `POST /api/documentos/{id}/revogar` | Tira o documento das respostas |
+| `POST /api/documentos/{id}/reativar` | Devolve o documento à base |
+
+| Peça | Papel |
+|---|---|
+| `model/PersonaAssistente` | System prompt editável (`tb_persona_assistente`) |
+| `service/conhecimento/RedatorResposta` | Monta o prompt e chama o modelo; nunca lança exceção |
+| `service/conhecimento/AssistenteService` | Prefere o modelo e cai no extrativo quando não há |
+| `service/DocumentoOficialService` | Curadoria dos documentos oficiais |
+
+> A curadoria é API, sem tela: o enunciado pede que gestores atualizem conteúdo sem mexer no código-fonte.
 
 ---
 
