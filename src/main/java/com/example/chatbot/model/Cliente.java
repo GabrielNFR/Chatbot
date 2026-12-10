@@ -18,7 +18,10 @@ import java.util.List;
 @Entity
 @Table(
         name = "tb_clientes",
-        uniqueConstraints = @UniqueConstraint(name = "uk_clientes_cpf", columnNames = "cpf"))
+        uniqueConstraints = {
+                @UniqueConstraint(name = "uk_clientes_cpf", columnNames = "cpf"),
+                @UniqueConstraint(name = "uk_clientes_codigo_acesso", columnNames = "codigo_acesso")
+        })
 public class Cliente {
 
     @Id
@@ -36,6 +39,10 @@ public class Cliente {
 
     @Column(length = 20)
     private String telefone;
+
+    /** Codigo de acesso opcional, usado no acolhimento (US 01). */
+    @Column(name = "codigo_acesso", length = 20)
+    private String codigoAcesso;
 
     @Column(nullable = false, updatable = false)
     private LocalDateTime criadoEm;
@@ -80,6 +87,20 @@ public class Cliente {
         this.telefone = (novoTelefone == null || novoTelefone.isBlank()) ? null : novoTelefone.trim();
     }
 
+    /** Codigo opcional de 6 a 20 letras, numeros ou hifens; guardado em maiusculas. */
+    public void alterarCodigoAcesso(String novoCodigo) {
+        if (novoCodigo == null || novoCodigo.isBlank()) {
+            this.codigoAcesso = null;
+            return;
+        }
+        String normalizado = novoCodigo.trim().toUpperCase();
+        if (!normalizado.matches("^[A-Z0-9-]{6,20}$")) {
+            throw new IllegalArgumentException(
+                    "O codigo de acesso deve ter de 6 a 20 letras, numeros ou hifens.");
+        }
+        this.codigoAcesso = normalizado;
+    }
+
     public String getPrimeiroNome() {
         int posicaoEspaco = nome.indexOf(' ');
         return posicaoEspaco < 0 ? nome : nome.substring(0, posicaoEspaco);
@@ -117,6 +138,10 @@ public class Cliente {
 
     public String getTelefone() {
         return telefone;
+    }
+
+    public String getCodigoAcesso() {
+        return codigoAcesso;
     }
 
     public LocalDateTime getCriadoEm() {
