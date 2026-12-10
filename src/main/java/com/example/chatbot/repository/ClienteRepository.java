@@ -9,4 +9,5 @@ import java.util.Optional;
 public interface ClienteRepository extends JpaRepository<Cliente, Long> {
     Optional<Cliente> findByCpf(String cpf);
     List<Cliente> findByEmailIgnoreCase(String email);
+    Optional<Cliente> findByCodigoAcesso(String codigoAcesso);
 }

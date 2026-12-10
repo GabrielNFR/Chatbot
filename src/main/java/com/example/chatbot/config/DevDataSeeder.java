@@ -60,7 +60,8 @@ public class DevDataSeeder implements ApplicationRunner {
     /** Conversa ativa com histórico completo: o caso mais comum da fila. */
     private Cliente marianaComConversaAtiva() {
         Cliente mariana = new Cliente(
-                "Mariana Souza", "12345678901", "mariana.souza@exemplo.com", "(11) 99999-8888");
+                "Mariana Souza", "12345678909", "mariana.souza@exemplo.com", "(11) 99999-8888");
+        mariana.alterarCodigoAcesso("MARIANA2026");
 
         Conversa conversa = mariana.iniciarConversa("WEB");
         conversa.registrarMensagem(RemetenteMensagem.CLIENTE,
@@ -78,6 +79,7 @@ public class DevDataSeeder implements ApplicationRunner {
     private Cliente rafaelAguardandoAtendimentoHumano() {
         Cliente rafael = new Cliente(
                 "Rafael Lima", "98765432100", "rafael.lima@exemplo.com", "(21) 98888-7777");
+        rafael.alterarCodigoAcesso("RAFAEL2026");
 
         Conversa conversa = rafael.iniciarConversa("WHATSAPP");
         conversa.registrarMensagem(RemetenteMensagem.CLIENTE,
@@ -92,7 +94,8 @@ public class DevDataSeeder implements ApplicationRunner {
     /** Conversa encerrada: exercita o filtro de status e a ordenação. */
     private Cliente camilaComConversaEncerrada() {
         Cliente camila = new Cliente(
-                "Camila Ferreira", "11122233344", "camila.ferreira@exemplo.com", null);
+                "Camila Ferreira", "52998224725", "camila.ferreira@exemplo.com", null);
+        camila.alterarCodigoAcesso("CAMILA2026");
 
         Conversa conversa = camila.iniciarConversa("WEB");
         conversa.registrarMensagem(RemetenteMensagem.CLIENTE,
@@ -107,7 +110,8 @@ public class DevDataSeeder implements ApplicationRunner {
     /** Conversa recém-aberta: exercita o estado de histórico vazio no front. */
     private Cliente brunoComConversaSemMensagens() {
         Cliente bruno = new Cliente(
-                "Bruno Alves", "55566677788", "bruno.alves@exemplo.com", "(31) 97777-6666");
+                "Bruno Alves", "11144477735", "bruno.alves@exemplo.com", "(31) 97777-6666");
+        bruno.alterarCodigoAcesso("BRUNO2026");
 
         bruno.iniciarConversa("APP");
 

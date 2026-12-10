@@ -184,6 +184,44 @@ Os construtores de `Conversa`, `Mensagem` e `Atendimento` são de pacote e as co
 
 ---
 
+## Acolhimento e identificação da usuária (US 01)
+
+A tela de entrada é servida por duas rotas. A saudação sai da persona da US 09 — nome, papel e tom mudam por curadoria, não por código.
+
+`GET /api/acolhimento` devolve a persona, as mensagens de saudação, o canal e a lista de identificadores aceitos (CPF, e-mail e código de acesso). Com `app.acolhimento.requer-identificacao=false`, a lista vem vazia e a saudação não menciona identificação.
+
+`POST /api/identificacao` recebe `{ "tipo": "CPF|EMAIL|CODIGO", "valor": "..." }` e devolve o cliente reconhecido. O valor é normalizado (CPF só dígitos, e-mail em minúsculas, código em maiúsculas) e **revalidado no servidor**: CPF pelos dígitos verificadores, e-mail pelo formato e código de 6 a 20 caracteres. A validação do front é conveniência de interface, não garantia.
+
+| Situação | Status |
+|---|---|
+| Identificado | `200` + cliente |
+| Valor com formato inválido | `400` |
+| Formato válido, sem cadastro | `404` |
+
+O identificador nunca volta completo: `cpfMascarado` é sempre `***.***.***-XX` e `identificadorUsado.valorMascarado` mascara o que foi digitado.
+
+| Peça | Papel |
+|---|---|
+| `service/identificacao/AcolhimentoService` | Monta o acolhimento a partir da persona e resolve a identificação |
+| `service/identificacao/Identificador` | Normalização, dígitos verificadores, máscara e mensagens |
+| `model/Cliente#codigoAcesso` | Código opcional de acesso (`uk_clientes_codigo_acesso`) |
+
+Credenciais do seed de desenvolvimento:
+
+| Identificador | Valor |
+|---|---|
+| CPF | `123.456.789-09` (Mariana) |
+| E-mail | `mariana.souza@exemplo.com` |
+| Código | `MARIANA2026` |
+
+> Os CPFs do seed são válidos pelos dígitos verificadores — sem isso o próprio servidor recusaria a identificação.
+
+| Propriedade | Padrão | Variável de ambiente |
+|---|---|---|
+| `app.acolhimento.requer-identificacao` | `true` | `ACOLHIMENTO_REQUER_IDENTIFICACAO` |
+
+---
+
 ## Base de diretrizes oficiais (US 02)
 
 Quando a cliente envia uma mensagem em uma conversa `ATIVA`, a assistente responde **somente com base nos documentos oficiais ativos** e cita a fonte. Sem correspondência na base, ela declara que não encontrou a informação e sugere reformular ou pedir atendimento humano — nunca especula. Em conversas na fila ou em atendimento humano, ela não responde (US 07).
