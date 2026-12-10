@@ -326,6 +326,45 @@ Para executar somente os testes da US 05:
 
 ---
 
+## Abertura e registro assistido de solicitações (US 06)
+
+O assistente registra a solicitação a partir do relato da cliente e devolve um **protocolo** com prazo previsto. A cliente não informa o próprio cadastro: o cliente é derivado da conversa, no mesmo princípio do `POST` de mensagem que não aceita remetente — a tela não escolhe em nome de quem a solicitação é aberta.
+
+Com a conversa ainda com o assistente (`ATIVA`), a confirmação entra no histórico como mensagem `CHATBOT` começando por `Protocolo: …` e também na memória de sessão (US 03). É esse gancho que permite à consulta da US 05 responder *"e qual o prazo disso?"* logo depois da abertura. Conversa na fila ou em atendimento humano registra a solicitação sem a mensagem do bot (US 07); conversa encerrada responde `409`.
+
+`POST /api/conversas/{id}/solicitacoes`
+
+| Campo | Obrigatório | Regra |
+|---|---|---|
+| `descricao` | sim | 1 a 1000 caracteres |
+
+Resposta `201`:
+
+```json
+{
+  "id": 5,
+  "protocolo": "2026-00001",
+  "status": "ABERTA",
+  "abertoEm": "2026-12-09T23:10:00",
+  "prazoPrevisto": "2026-12-14T23:10:00",
+  "estimativaRetorno": "até 5 dias úteis"
+}
+```
+
+| Peça | Papel |
+|---|---|
+| `service/SolicitacaoService#abrir` | Gera o protocolo (`AAAA-NNNNN`, sequencial por ano) e define o prazo previsto |
+| `service/ConversaService#registrarSolicitacao` | Deriva o cliente da conversa e grava a confirmação no histórico e na memória |
+| `dto/SolicitacaoRegistradaResponse` | Protocolo, status, datas e a estimativa exibida na tela |
+
+| Propriedade | Padrão | Variável de ambiente |
+|---|---|---|
+| `app.solicitacao.prazo-dias` | `5` | `SOLICITACAO_PRAZO_DIAS` |
+
+> A abertura ainda não tem formulário guiado (*slot filling*) no front: a tela envia o relato que a cliente já escreveu no chat.
+
+---
+
 ## CORS
 
 O frontend roda em origem separada, então o CORS está configurado para `/api/**`.

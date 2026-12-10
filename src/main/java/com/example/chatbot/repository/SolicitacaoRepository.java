@@ -21,4 +21,8 @@ public interface SolicitacaoRepository
     List<Solicitacao> findByClienteIdAndStatusInOrderByAtualizadoEmDesc(
             Long clienteId,
             Collection<StatusSolicitacao> status);
+
+    boolean existsByProtocolo(String protocolo);
+
+    long countByProtocoloStartingWith(String prefixo);
 }

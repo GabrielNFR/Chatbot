@@ -7,8 +7,10 @@ import com.example.chatbot.dto.MensagemAtendenteRequest;
 import com.example.chatbot.dto.MensagemResumo;
 import com.example.chatbot.dto.NovaConversaRequest;
 import com.example.chatbot.dto.NovaMensagemRequest;
+import com.example.chatbot.dto.NovaSolicitacaoRequest;
 import com.example.chatbot.dto.PaginaResponse;
 import com.example.chatbot.dto.PesquisaSatisfacaoRequest;
+import com.example.chatbot.dto.SolicitacaoRegistradaResponse;
 import com.example.chatbot.service.ConversaService;
 import com.example.chatbot.dto.TransferenciaRequest;
 import com.example.chatbot.dto.AssumirAtendimentoRequest;
@@ -71,6 +73,14 @@ public class ConversaController {
     @PostMapping("/{id}/transferencia")
     public ConversaResumo transferir(@PathVariable Long id, @Valid @RequestBody TransferenciaRequest request) {
         return service.transferirParaAtendente(id, request.motivo());
+    }
+
+    @PostMapping("/{id}/solicitacoes")
+    @ResponseStatus(HttpStatus.CREATED)
+    public SolicitacaoRegistradaResponse registrarSolicitacao(
+            @PathVariable Long id,
+            @Valid @RequestBody NovaSolicitacaoRequest request) {
+        return service.registrarSolicitacao(id, request);
     }
 
     @GetMapping("/{id}/mensagens")

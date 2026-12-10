@@ -5,14 +5,17 @@ import com.example.chatbot.dto.ConversaResumo;
 import com.example.chatbot.dto.CicloConversaResponse;
 import com.example.chatbot.dto.MemoriaSessaoResponse;
 import com.example.chatbot.dto.MensagemResumo;
+import com.example.chatbot.dto.NovaSolicitacaoRequest;
 import com.example.chatbot.dto.PaginaResponse;
 import com.example.chatbot.dto.PesquisaSatisfacaoRequest;
+import com.example.chatbot.dto.SolicitacaoRegistradaResponse;
 import com.example.chatbot.model.Atendente;
 import com.example.chatbot.model.Atendimento;
 import com.example.chatbot.model.Chatbot;
 import com.example.chatbot.model.Cliente;
 import com.example.chatbot.model.Conversa;
 import com.example.chatbot.model.Mensagem;
+import com.example.chatbot.model.Solicitacao;
 import com.example.chatbot.model.enums.RemetenteMensagem;
 import com.example.chatbot.model.enums.StatusAtendimento;
 import com.example.chatbot.model.enums.StatusConversa;
@@ -27,6 +30,7 @@ import com.example.chatbot.service.memoria.ConversaEncerradaPorInatividadeExcept
 import com.example.chatbot.service.memoria.MemoriaConversaService;
 import com.example.chatbot.service.memoria.SessaoInatividadeService;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -38,16 +42,21 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.function.Function;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class ConversaService {
 
     private static final int TAMANHO_MAXIMO_DA_PAGINA = 100;
+
+    private static final DateTimeFormatter FORMATO_PRAZO =
+            DateTimeFormatter.ofPattern("dd/MM/yyyy");
 
     private final ConversaRepository conversas;
     private final ClienteRepository clientes;
@@ -57,6 +66,7 @@ public class ConversaService {
     private final AssistenteService assistente;
     private final MemoriaConversaService memoriaConversa;
     private final SessaoInatividadeService sessaoInatividade;
+    private final SolicitacaoService solicitacaoService;
     private final ConsultaSolicitacaoService consultaSolicitacao;
 
     @Value("${app.atendimento.horario:de segunda a sexta, das 8h às 18h}")
@@ -320,6 +330,69 @@ return mensagemCliente;
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage(), e);
         }
         return CicloConversaResponse.de(conversa);
+    }
+
+    /**
+     * US 06: registra uma solicitacao para o cliente da conversa e devolve o
+     * protocolo gerado.
+     *
+     * <p>Com a conversa ainda com o assistente, a confirmacao entra no historico
+     * como mensagem {@code CHATBOT} e na memoria de sessao (US 03) — assim a
+     * consulta de acompanhamento da US 05 reconhece o protocolo recem-criado em
+     * perguntas curtas como "e qual o prazo disso?".
+     */
+    @Transactional
+    public SolicitacaoRegistradaResponse registrarSolicitacao(
+            Long conversaId,
+            NovaSolicitacaoRequest request) {
+
+        Conversa conversa = buscar(conversaId);
+
+        if (conversa.encerrada()) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT, "A conversa ja foi encerrada.");
+        }
+
+        Solicitacao solicitacao;
+        try {
+            solicitacao = solicitacaoService.abrir(
+                    conversa.getCliente(),
+                    request == null ? null : request.descricao());
+        } catch (IllegalArgumentException e) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, e.getMessage(), e);
+        }
+
+        if (conversa.estaAtiva()) {
+            confirmarSolicitacao(conversa, solicitacao);
+        }
+
+        return SolicitacaoRegistradaResponse.de(
+                solicitacao, solicitacaoService.estimativaRetorno());
+    }
+
+    private void confirmarSolicitacao(
+            Conversa conversa, Solicitacao solicitacao) {
+
+        String confirmacao = "Protocolo: " + solicitacao.getProtocolo()
+                + "\nSua solicitação foi registrada com sucesso."
+                + "\nPrazo previsto: "
+                + solicitacao.getPrazoPrevisto().format(FORMATO_PRAZO)
+                + " (" + solicitacaoService.estimativaRetorno() + ").";
+
+        mensagens.save(conversa.registrarMensagem(
+                RemetenteMensagem.CHATBOT, confirmacao));
+
+        try {
+            memoriaConversa.registrarInteracao(
+                    conversa.getId(),
+                    "Abertura de solicitação: " + solicitacao.getDescricao(),
+                    confirmacao,
+                    null);
+        } catch (RuntimeException e) {
+            log.warn("Falha ao registrar a confirmacao da solicitacao {} na memoria da conversa {}.",
+                    solicitacao.getProtocolo(), conversa.getId(), e);
+        }
     }
 
     private Conversa buscar(Long conversaId) {
