@@ -43,6 +43,12 @@ services:
       DB_USER: postgres
       DB_PASSWORD: postgres
       CORS_ALLOWED_ORIGINS: http://localhost:3000,http://localhost:5173,http://localhost:4173
+      # Assistente com LLM (US 09). Sem MODEL_API_KEY o app sobe na redacao
+      # extrativa; com a chave no .env, o modelo passa a responder.
+      SPRING_AI_MODEL_CHAT: ${SPRING_AI_MODEL_CHAT:-none}
+      META_MODEL_API_URL: ${META_MODEL_API_URL:-https://api.meta.ai/v1}
+      META_MODEL_ID: ${META_MODEL_ID:-muse-spark-1.3}
+      MODEL_API_KEY: ${MODEL_API_KEY:-}
     depends_on:
       db:
         condition: service_healthy
