@@ -56,7 +56,9 @@ services:
         condition: service_healthy
 
   front:
-    build: ../ChatbotFront
+    # O frontend vive em outro repositorio, clonado ao lado deste. O nome da
+    # pasta varia conforme o clone, entao FRONT_DIR no .env sobrepoe o padrao.
+    build: ${FRONT_DIR:-../ChatbotFront}
     container_name: chatbot-front
     restart: unless-stopped
     ports:
