@@ -131,6 +131,57 @@ docker compose down -v            # para e apaga o volume do banco
 
 ---
 
+## Deploy
+
+O CI **não publica a imagem nem faz deploy**: ele testa e constrói a imagem sem `push`. A atualização do servidor é feita no próprio host.
+
+### 1. Credenciais (uma vez, no servidor)
+
+O `docker compose` lê um `.env` na pasta dos arquivos de compose. Ele está no `.gitignore`:
+
+```bash
+cp .env.example .env
+# preencha DB_PASSWORD e, se for ligar o assistente, as variaveis do modelo
+```
+
+### 2. Atualizar a aplicação
+
+```bash
+git pull
+docker compose -f docker-compose.prod.yml up -d --build
+```
+
+### 3. Conferir
+
+```bash
+docker compose -f docker-compose.prod.yml ps
+curl -s localhost/actuator/health        # {"status":"UP"}
+docker compose -f docker-compose.prod.yml logs -f app
+```
+
+O container `front` (Nginx) publica a porta **80** e encaminha `/api` para o backend; o backend não publica porta no host.
+
+### Ligar o assistente com LLM
+
+Sem `MODEL_API_KEY` a aplicação sobe normalmente e responde pela redação extrativa (US 02). Para ligar o modelo, preencha no `.env`:
+
+```bash
+SPRING_AI_MODEL_CHAT=openai
+META_MODEL_API_URL=https://api.groq.com/openai/v1
+META_MODEL_ID=llama-3.3-70b-versatile
+MODEL_API_KEY=<chave>
+```
+
+Depois, sem `--build` (só o ambiente mudou):
+
+```bash
+docker compose -f docker-compose.prod.yml up -d
+```
+
+> Qualquer provedor compatível com a API da OpenAI serve: mudam apenas `META_MODEL_API_URL` e `META_MODEL_ID`. Com Ollama, a `MODEL_API_KEY` não pode ficar vazia — use um valor qualquer.
+
+---
+
 ## Testes
 
 ```bash
@@ -550,7 +601,8 @@ flowchart LR
 | **Build da imagem Docker** | Build da imagem sem push, com cache do GitHub Actions |
 | **Merge na main** (`publicar`) | Cria a PR, faz o merge com squash, apaga a branch de origem e limpa branches remotas já mergeadas |
 
-- CI **verde** → merge automático na `main`, e o merge é o que dispara o deploy.
+- CI **verde** → merge automático na `main`. O deploy **não** é automático: o CI constrói a imagem
+  sem publicá-la, então a atualização do servidor é feita no host (veja [Deploy](#deploy)).
 - CI **vermelho** → a PR permanece aberta e nada chega na `main`.
 - O job `publicar` é ignorado quando o push é na própria `main`
   (`if: github.ref_name != 'main'`).

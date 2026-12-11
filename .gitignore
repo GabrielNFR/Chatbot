@@ -51,3 +51,9 @@ Desktop.ini
 *.tmp
 *.swp
 *~
+
+# ===== Segredos / ambiente =====
+# .env guarda credenciais (MODEL_API_KEY, DB_PASSWORD) e NUNCA deve ser
+# versionado. O docker compose le este arquivo direto do disco.
+# .env.example continua versionado: e so um modelo, sem valores reais.
+.env
