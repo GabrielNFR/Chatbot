@@ -135,6 +135,47 @@ docker compose down -v            # para e apaga o volume do banco
 
 O CI **não publica a imagem nem faz deploy**: ele testa e constrói a imagem sem `push`. A atualização do servidor é feita no próprio host.
 
+### Layout no servidor
+
+São **dois clones independentes**, lado a lado. O compose fica no repositório do backend e constrói o frontend a partir da pasta irmã:
+
+```text
+/app/
+├── Chatbot/            # backend — rode o compose daqui
+│   ├── docker-compose.prod.yml
+│   └── .env            # credenciais, ignorado pelo Git
+└── ChatbotFront/       # frontend — nome da pasta configurável
+    ├── Dockerfile
+    └── nginx.conf
+```
+
+```bash
+git clone https://github.com/GabrielNFR/Chatbot.git
+git clone https://github.com/GabrielNFR/Chatbot-frontend.git ChatbotFront
+```
+
+O nome da pasta do frontend precisa bater com o que o compose usa. Se você clonou com o nome do repositório (`Chatbot-frontend`), defina no `.env`:
+
+```bash
+FRONT_DIR=../Chatbot-frontend
+```
+
+| Serviço | Porta no host | Build |
+|---|---|---|
+| `front` (Nginx) | `80` | `${FRONT_DIR:-../ChatbotFront}` |
+| `app` (Spring) | nenhuma — só `app:8080` na rede interna | `.` (raiz do backend) |
+
+Atualizar apenas um dos lados:
+
+```bash
+cd Chatbot
+git pull                        # so o backend
+git -C ../ChatbotFront pull     # so o frontend
+docker compose -f docker-compose.prod.yml up -d --build front   # 'app' para o outro
+```
+
+> O bundle do front é gerado em **build time**: mudar `.env.production` (`VITE_USAR_MOCK`, `VITE_API_URL`) só vale com `--build` no serviço `front` — reiniciar o container não aplica.
+
 ### 1. Credenciais (uma vez, no servidor)
 
 O `docker compose` lê um `.env` na pasta dos arquivos de compose. Ele está no `.gitignore`:
